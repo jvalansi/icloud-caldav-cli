@@ -17,7 +17,7 @@ Set environment variables (or add to `.env`):
 ```bash
 export APPLE_ID=you@icloud.com
 export APPLE_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx   # app-specific password from appleid.apple.com
-export CALDAV_TIMEZONE=America/New_York          # optional, defaults to system timezone
+export CALDAV_TIMEZONE=America/New_York          # optional, defaults to $USER_TZ, then system timezone
 export CALDAV_URL=https://caldav.icloud.com      # optional, defaults to iCloud
 ```
 

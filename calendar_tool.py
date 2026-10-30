@@ -19,7 +19,8 @@ Environment variables:
   APPLE_ID            Your Apple ID (iCloud email)
   APPLE_APP_PASSWORD  App-specific password from appleid.apple.com
   CALDAV_URL          CalDAV server URL (default: https://caldav.icloud.com)
-  CALDAV_TIMEZONE     Timezone for naive datetimes (default: system timezone)
+  CALDAV_TIMEZONE     Timezone for naive datetimes (default: USER_TZ, then system timezone)
+  USER_TZ             Shared user timezone, used when CALDAV_TIMEZONE is unset
 """
 
 import argparse
@@ -62,8 +63,8 @@ def cmd_list_calendars(_args):
 
 
 def _local_tz():
-    """Return configured timezone, falling back to system timezone, then UTC."""
-    tz_name = os.environ.get("CALDAV_TIMEZONE", "")
+    """Return configured timezone, falling back to USER_TZ, system timezone, then UTC."""
+    tz_name = os.environ.get("CALDAV_TIMEZONE") or os.environ.get("USER_TZ", "")
     if tz_name:
         try:
             return ZoneInfo(tz_name)
