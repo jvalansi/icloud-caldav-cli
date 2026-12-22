@@ -4,7 +4,7 @@ iCloud CalDAV CLI — interact with iCloud Calendar and Reminders from the comma
 
 Usage:
   python calendar_tool.py list-calendars
-  python calendar_tool.py get-events [--days N] [--calendar NAME]
+  python calendar_tool.py get-events [--days N] [--past-days N] [--calendar NAME]
   python calendar_tool.py create-event --title TITLE --start DATETIME --end DATETIME [--calendar NAME] [--description TEXT] [--location TEXT]
   python calendar_tool.py delete-event --event-id UID [--calendar NAME]
 
@@ -128,8 +128,9 @@ def cmd_get_events(args):
             sys.exit(1)
 
     now = datetime.now(_local_tz())
-    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    end = start + timedelta(days=args.days)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start = today - timedelta(days=args.past_days)
+    end = today + timedelta(days=args.days)
 
     results = []
     for cal in calendars:
@@ -283,7 +284,7 @@ def cmd_get_reminders(args):
     results = []
     for list_name, cal in reminder_lists:
         try:
-            todos = cal.search(todo=True)
+            todos = cal.search(todo=True, include_completed=args.include_completed)
         except Exception:
             continue
         for todo in todos:
@@ -411,6 +412,7 @@ def main():
     p_get = sub.add_parser("get-events", help="Get upcoming events")
     p_get.add_argument("--days", type=int, default=7, help="Number of days to look ahead (default 7)")
     p_get.add_argument("--calendar", help="Filter by calendar name")
+    p_get.add_argument("--past-days", type=int, default=0, help="Also include this many days before today")
 
     p_create = sub.add_parser("create-event", help="Create a new event")
     p_create.add_argument("--title", required=True)
