@@ -243,6 +243,36 @@ def _get_reminder_lists(principal, name_filter=None):
     return lists
 
 
+def _get_todos(cal, include_completed):
+    """Return a list's VTODO objects (the fallback may include completed ones regardless).
+
+    iCloud sometimes answers every VTODO query with a 500 while plain listing and
+    multiget still work, so fall back to those. Raises if both ways fail.
+    """
+    try:
+        return cal.search(todo=True, include_completed=include_completed)
+    except Exception:
+        comps = cal.get_supported_components()
+        if comps and "VTODO" not in comps:
+            return []  # an event calendar, no reminders to miss
+        urls = [child[0] for child in cal.children()]
+        todos = []
+        for i in range(0, len(urls), 200):
+            for todo in cal.multiget(urls[i:i + 200]):
+                if not todo.data:
+                    try:
+                        todo.load()
+                    except caldav.error.NotFoundError:
+                        continue  # deleted since the listing
+                todos.append(todo)
+        return todos
+
+
+def _exit_unreadable(failed):
+    print(json.dumps({"error": "Could not read reminder lists: " + "; ".join(failed)}, ensure_ascii=False))
+    sys.exit(1)
+
+
 def _todo_to_dict(vtodo, list_name: str) -> dict:
     def _str(val):
         if val is None:
@@ -282,10 +312,12 @@ def cmd_get_reminders(args):
     reminder_lists = _get_reminder_lists(principal, args.list)
 
     results = []
+    failed = []
     for list_name, cal in reminder_lists:
         try:
-            todos = cal.search(todo=True, include_completed=args.include_completed)
-        except Exception:
+            todos = _get_todos(cal, args.include_completed)
+        except Exception as e:
+            failed.append(f"{list_name} ({str(e).strip() or type(e).__name__})")
             continue
         for todo in todos:
             cal_obj = Calendar.from_ical(todo.data)
@@ -293,10 +325,12 @@ def cmd_get_reminders(args):
                 if component.name != "VTODO":
                     continue
                 d = _todo_to_dict(component, list_name)
-                if not args.include_completed and d["status"] == "COMPLETED":
+                if not args.include_completed and (d["completed"] or d["status"] in ("COMPLETED", "CANCELLED")):
                     continue
                 results.append(d)
 
+    if failed:
+        _exit_unreadable(failed)
     results.sort(key=lambda r: r.get("due") or "9999")
     print(json.dumps(results, indent=2))
 
@@ -358,10 +392,12 @@ def _find_todo(principal, uid, list_filter=None):
     iCloud rejects UID-filtered REPORTs with 412 Precondition Failed, so
     enumerate each list and match the UID client-side.
     """
-    for _name, cal in _get_reminder_lists(principal, list_filter):
+    failed = []
+    for name, cal in _get_reminder_lists(principal, list_filter):
         try:
-            todos = cal.todos(include_completed=True)
-        except Exception:
+            todos = _get_todos(cal, include_completed=True)
+        except Exception as e:
+            failed.append(f"{name} ({str(e).strip() or type(e).__name__})")
             continue
         for todo in todos:
             try:
@@ -371,6 +407,8 @@ def _find_todo(principal, uid, list_filter=None):
             for component in cal_obj.walk():
                 if component.name == "VTODO" and str(component.get("uid")) == uid:
                     return todo
+    if failed:
+        _exit_unreadable(failed)
     return None
 
 
